@@ -6,7 +6,7 @@
 
   <groupId>com.metrixwire</groupId>
   <artifactId>agent</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
   <packaging>jar</packaging>
 
   <name>MetrixWire Java Agent</name>
@@ -17,6 +17,7 @@
     <maven.compiler.target>8</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <bytebuddy.version>1.14.18</bytebuddy.version>
+    <kotlin.version>2.4.21</kotlin.version>
   </properties>
 
   <dependencies>
@@ -47,15 +48,116 @@
       <version>6.0.0</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Framework APIs the helpers (src/helper) compile against. Never bundled:
+         a helper is only loaded inside an application that ships the framework.
+         The oldest supported API lines are used so one helper serves them all. -->
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>${kotlin.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlinx</groupId>
+      <artifactId>kotlinx-coroutines-core-jvm</artifactId>
+      <version>1.10.2</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.ktor</groupId>
+      <artifactId>ktor-server-core-jvm</artifactId>
+      <version>3.0.3</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-webflux</artifactId>
+      <version>5.3.39</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.projectreactor</groupId>
+      <artifactId>reactor-core</artifactId>
+      <version>3.4.41</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.r2dbc</groupId>
+      <artifactId>r2dbc-spi</artifactId>
+      <version>1.0.0.RELEASE</version>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
 
   <build>
-    <finalName>metrixwire-agent-${project.version}</finalName>
+    <!-- A stable name: the docs, the demos and the GitHub release asset all use it. -->
+    <finalName>metrixwire-agent</finalName>
     <plugins>
+      <!-- Helpers (src/helper): Kotlin for Ktor/coroutines, Java for Reactor/R2DBC. -->
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <version>${kotlin.version}</version>
+        <executions>
+          <execution>
+            <id>helpers-kotlin</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <sourceDirs>
+                <sourceDir>${project.basedir}/src/helper/kotlin</sourceDir>
+              </sourceDirs>
+              <jvmTarget>11</jvmTarget>
+              <apiVersion>2.0</apiVersion>
+              <languageVersion>2.0</languageVersion>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.13.0</version>
+        <executions>
+          <execution>
+            <id>helpers-java</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <compileSourceRoots>
+                <compileSourceRoot>${project.basedir}/src/helper/java</compileSourceRoot>
+              </compileSourceRoots>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Hide the helpers from the bootstrap class path: they are renamed to
+           metrixwire-helpers/**.classdata and defined by HelperLoader instead. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <id>hide-helpers</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target>
+                <move todir="${project.build.outputDirectory}/metrixwire-helpers">
+                  <fileset dir="${project.build.outputDirectory}" includes="com/metrixwire/helper/**/*.class"/>
+                  <globmapper from="*.class" to="*.classdata"/>
+                </move>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
 
       <plugin>

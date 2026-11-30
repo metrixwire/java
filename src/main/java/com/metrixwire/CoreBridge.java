@@ -27,6 +27,10 @@ public final class CoreBridge {
         MetrixWire.recordDbQuery(sql, durationMs, rowCount, source);
     }
 
+    public static void recordDbQueryRows(String sql, long durationMs, Number rows, String source) {
+        MetrixWire.recordDbQueryRows(sql, durationMs, rows, source);
+    }
+
     public static void recordHttpCall(String description, long durationMs, int statusCode, String source) {
         MetrixWire.recordHttpCall(description, durationMs, statusCode, source);
     }
@@ -37,6 +41,42 @@ public final class CoreBridge {
 
     public static void attachException(Throwable e) {
         MetrixWire.attachException(e);
+    }
+
+    public static Object startDetached(String route, String method) {
+        return MetrixWire.startDetached(route, method);
+    }
+
+    public static Object bind(Object trace) {
+        return MetrixWire.bind(trace);
+    }
+
+    public static void restore(Object prev) {
+        MetrixWire.restore(prev);
+    }
+
+    public static Object current() {
+        return TraceContext.current();
+    }
+
+    public static void endDetached(Object trace, int status) {
+        MetrixWire.endDetached(trace, status);
+    }
+
+    public static void refineRoute(Object trace, String route) {
+        MetrixWire.refineRoute(trace, route);
+    }
+
+    public static void putMetaOn(Object trace, String key, Object value) {
+        MetrixWire.putMetaOn(trace, key, value);
+    }
+
+    public static void attachExceptionTo(Object trace, Throwable e) {
+        MetrixWire.attachExceptionTo(trace, e);
+    }
+
+    public static void recordDbQueryOn(Object trace, String sql, long durationMs, int rowCount, String source) {
+        MetrixWire.recordDbQueryOn(trace, sql, durationMs, rowCount, source);
     }
 
     public static boolean hasActiveTrace() {

@@ -85,6 +85,7 @@ public final class MetrixWire {
                 return;
             }
             TraceContext.clear();
+            trace.applyMemory();
             trace.durationMs = Math.round((System.nanoTime() - trace.startNanos) / 1_000_000.0);
             // captureException may already have marked it as error — keep that.
             if (statusCode >= 500) {
@@ -96,6 +97,101 @@ public final class MetrixWire {
             }
         } catch (Throwable t) {
             // swallow
+        }
+    }
+
+    // ── detached traces (async servers: Ktor, WebFlux) ─────────────────────────
+
+    /** Open a trace without binding it to the thread. Returns null when disabled. */
+    static Trace startDetached(String route, String method) {
+        try {
+            if (!isEnabled()) {
+                return null;
+            }
+            return new Trace(route, method, iso(System.currentTimeMillis()), System.nanoTime());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Bind a trace to this thread; returns the previous binding for {@link #restore}. */
+    static Object bind(Object trace) {
+        Trace prev = TraceContext.current();
+        if (trace instanceof Trace) {
+            TraceContext.set((Trace) trace);
+        }
+        return prev;
+    }
+
+    static void restore(Object prev) {
+        if (prev instanceof Trace) {
+            TraceContext.set((Trace) prev);
+        } else {
+            TraceContext.clear();
+        }
+    }
+
+    /** Finish a detached trace (once), from whichever thread completes the request. */
+    static void endDetached(Object t, int statusCode) {
+        try {
+            if (!(t instanceof Trace)) {
+                return;
+            }
+            Trace trace = (Trace) t;
+            if (!trace.markFinished()) {
+                return;
+            }
+            if (TraceContext.current() == trace) {
+                TraceContext.clear(); // charge what this thread allocated so far
+            }
+            trace.applyMemory();
+            trace.durationMs = Math.round((System.nanoTime() - trace.startNanos) / 1_000_000.0);
+            if (statusCode >= 500) {
+                trace.markError();
+            }
+            MetrixWire i = INSTANCE;
+            if (i != null) {
+                i.transport.enqueue(trace);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void refineRoute(Object t, String route) {
+        if (t instanceof Trace) {
+            ((Trace) t).refineRoute(route);
+        }
+    }
+
+    static void putMetaOn(Object t, String key, Object value) {
+        if (t instanceof Trace) {
+            ((Trace) t).putMeta(key, value);
+        }
+    }
+
+    /** Attach an exception to a specific trace (keeps the first one). */
+    static void attachExceptionTo(Object t, Throwable e) {
+        if (!(t instanceof Trace) || ((Trace) t).hasMeta("exception")) {
+            return;
+        }
+        Object prev = bind(t);
+        try {
+            attachException(e);
+        } finally {
+            restore(prev);
+        }
+    }
+
+    /** Record a db_query span on a specific trace (reactive drivers finish off-thread). */
+    static void recordDbQueryOn(Object t, String sql, long durationMs, int rowCount, String source) {
+        if (!(t instanceof Trace)) {
+            return;
+        }
+        Object prev = bind(t);
+        try {
+            recordDbQuery(sql, durationMs, rowCount, source);
+        } finally {
+            restore(prev);
         }
     }
 
@@ -125,6 +221,21 @@ public final class MetrixWire {
                 meta = new LinkedHashMap<String, Object>();
                 meta.put("rowCount", rowCount);
             }
+            trace.addSpan(span("db_query", sql, durationMs, source, meta));
+        } catch (Throwable t) {
+            // swallow
+        }
+    }
+
+    /** Record a db_query span whose rowCount is a counter that keeps advancing as rows are read. */
+    static void recordDbQueryRows(String sql, long durationMs, Number rows, String source) {
+        try {
+            Trace trace = TraceContext.current();
+            if (trace == null || sql == null || sql.isEmpty() || rows == null) {
+                return;
+            }
+            Map<String, Object> meta = new LinkedHashMap<String, Object>();
+            meta.put("rowCount", rows);
             trace.addSpan(span("db_query", sql, durationMs, source, meta));
         } catch (Throwable t) {
             // swallow

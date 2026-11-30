@@ -48,14 +48,6 @@ public final class HttpHandlerBridge {
                 MetrixWireGateway.putTraceMeta("responseBytes", bytes);
             }
 
-            long deltaBytes = usedMemory() - ctx.startUsedMemory;
-            if (deltaBytes > 0) {
-                long mb = Math.round(deltaBytes / (1024.0 * 1024.0));
-                if (mb > 0) {
-                    MetrixWireGateway.putTraceMeta("memoryMb", (int) mb);
-                }
-            }
-
             MetrixWireGateway.endTrace(status);
         } catch (Throwable t) {
             // swallow

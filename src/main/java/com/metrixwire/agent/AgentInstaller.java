@@ -1,6 +1,8 @@
 package com.metrixwire.agent;
 
 import com.metrixwire.MetrixWire;
+import com.metrixwire.instrument.AsyncAdvice;
+import com.metrixwire.instrument.HelperLoader;
 import com.metrixwire.instrument.HttpAdvice;
 import com.metrixwire.instrument.HttpHandlerAdvice;
 import com.metrixwire.instrument.JdbcAdvice;
@@ -18,6 +20,9 @@ import java.io.File;
 import java.lang.instrument.Instrumentation;
 
 import static net.bytebuddy.matcher.ElementMatchers.hasSuperType;
+import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
+import static net.bytebuddy.matcher.ElementMatchers.isStatic;
+import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.isAbstract;
 import static net.bytebuddy.matcher.ElementMatchers.isInterface;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
@@ -54,6 +59,7 @@ public final class AgentInstaller {
     public static void install(Instrumentation inst, String agentJarPath) {
         try {
             locator = buildLocator(agentJarPath);
+            HelperLoader.init(agentJarPath);
 
             // Bootstrap config from -D properties / env and start the transport.
             MetrixWire.init();
@@ -74,6 +80,7 @@ public final class AgentInstaller {
                                     .or(nameStartsWith("com.metrixwire.shaded."))
                                     .or(nameStartsWith("com.metrixwire.agent."))
                                     .or(nameStartsWith("com.metrixwire.instrument."))
+                                    .or(nameStartsWith("com.metrixwire.helper."))
                                     .or(named("com.metrixwire.MetrixWire"))
                                     .or(named("com.metrixwire.CoreBridge"))
                                     .or(named("com.metrixwire.Transport"))
@@ -88,6 +95,7 @@ public final class AgentInstaller {
             builder = installHttpHandler(builder);
             builder = installJdbc(builder);
             builder = installHttp(builder);
+            builder = installAsync(builder);
 
             builder.installOn(inst);
         } catch (Throwable t) {
@@ -192,6 +200,9 @@ public final class AgentInstaller {
                                                 .and(takesArguments(0))));
                     }
                 });
+        // ResultSet#next(): row counts of forward-only result sets.
+        builder = builder.type(hasSuperType(named("java.sql.ResultSet")).and(not(isInterface())))
+                .transform(advice(JdbcAdvice.ResultSetNext.class, named("next").and(takesArguments(0))));
         return builder;
     }
 
@@ -222,6 +233,46 @@ public final class AgentInstaller {
                     }
                 });
         return builder;
+    }
+
+    // ── Async servers: Ktor, kotlinx.coroutines, WebFlux, R2DBC ───────────────────
+
+    private static AgentBuilder installAsync(AgentBuilder builder) {
+        builder = builder.type(named("io.ktor.server.application.Application"))
+                .transform(advice(AsyncAdvice.KtorApplication.class, isConstructor()));
+
+        // Both newCoroutineContext overloads (CoroutineScope / CoroutineContext receiver).
+        builder = builder.type(named("kotlinx.coroutines.CoroutineContextKt"))
+                .transform(advice(AsyncAdvice.NewCoroutineContext.class, named("newCoroutineContext")
+                        .and(isStatic()).and(takesArguments(2))
+                        .and(returns(named("kotlin.coroutines.CoroutineContext")))));
+
+        builder = builder.type(named("org.springframework.web.reactive.DispatcherHandler"))
+                .transform(advice(AsyncAdvice.WebFluxHandle.class, named("handle").and(takesArguments(1))
+                        .and(takesArgument(0, named("org.springframework.web.server.ServerWebExchange")))));
+
+        builder = builder.type(hasSuperType(named("io.r2dbc.spi.Connection")).and(not(isInterface())))
+                .transform(advice(AsyncAdvice.R2dbcCreateStatement.class,
+                        named("createStatement").and(takesArguments(1)).and(takesArgument(0, String.class))))
+                .transform(advice(AsyncAdvice.R2dbcBegin.class, named("beginTransaction")))
+                .transform(advice(AsyncAdvice.R2dbcEnd.class,
+                        namedOneOf("commitTransaction", "rollbackTransaction").and(takesArguments(0))));
+        builder = builder.type(hasSuperType(named("io.r2dbc.spi.Statement")).and(not(isInterface())))
+                .transform(advice(AsyncAdvice.R2dbcExecute.class, named("execute").and(takesArguments(0))));
+        builder = builder.type(hasSuperType(named("io.r2dbc.spi.Result")).and(not(isInterface())))
+                .transform(advice(AsyncAdvice.R2dbcResultMap.class, named("map").and(takesArguments(1))));
+        return builder;
+    }
+
+    private static AgentBuilder.Transformer advice(final Class<?> adviceClass,
+                                                   final ElementMatcher<? super net.bytebuddy.description.method.MethodDescription> on) {
+        return new AgentBuilder.Transformer() {
+            @Override
+            public DynamicType.Builder<?> transform(DynamicType.Builder<?> b, TypeDescription t, ClassLoader cl,
+                                                    JavaModule m, java.security.ProtectionDomain pd) {
+                return b.visit(Advice.to(adviceClass, locator).on(on));
+            }
+        };
     }
 
     private static ClassFileLocator buildLocator(String agentJarPath) {

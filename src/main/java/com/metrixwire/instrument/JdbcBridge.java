@@ -31,6 +31,11 @@ public final class JdbcBridge {
             if (sql == null || sql.isEmpty()) {
                 return;
             }
+            Object rs = forwardOnlyResultSet(returned, statement);
+            if (rs != null) {
+                MetrixWireGateway.recordDbQueryRows(sql.trim(), durationMs, RowCounts.track(rs), source);
+                return;
+            }
             int rowCount = rowCount(returned, statement);
             MetrixWireGateway.recordDbQuery(sql.trim(), durationMs, rowCount, source);
         } catch (Throwable t) {
@@ -83,6 +88,27 @@ public final class JdbcBridge {
             // ignore — rowCount is best-effort
         }
         return -1;
+    }
+
+    /** The result set produced, if it is forward-only (counted as it is read). */
+    private static Object forwardOnlyResultSet(Object returned, Object statement) {
+        try {
+            Object rs = null;
+            if (isResultSet(returned)) {
+                rs = returned;
+            } else if (returned instanceof Boolean && (Boolean) returned && statement != null) {
+                Object got = invoke(statement, "getResultSet");
+                if (isResultSet(got)) {
+                    rs = got;
+                }
+            }
+            if (rs != null && Integer.valueOf(1003).equals(invoke(rs, "getType"))) {
+                return rs;
+            }
+        } catch (Throwable ignored) {
+            // fall back to the up-front count
+        }
+        return null;
     }
 
     /** Count rows on a scrollable ResultSet, restoring the cursor afterwards. */
@@ -173,21 +199,28 @@ public final class JdbcBridge {
 
     // ── source location ─────────────────────────────────────────────────────────
 
-    /** Best-effort "Class.java:line" of the first app frame outside JDBC/agent. */
+    /**
+     * Packages that are never the application's own code: the JDK, the agent,
+     * and the frameworks, ORMs and drivers between the app and the database.
+     */
+    private static final String[] LIBRARY_PREFIXES = {
+            "java.", "javax.", "jakarta.", "jdk.", "sun.", "com.sun.",
+            "com.metrixwire.instrument.", "com.metrixwire.agent.", "com.metrixwire.helper.", "com.metrixwire.shaded.",
+            "kotlin.", "kotlinx.", "scala.", "groovy.", "net.bytebuddy.",
+            "org.springframework.", "org.apache.", "org.eclipse.jetty.", "io.undertow.", "io.netty.", "io.ktor.",
+            "reactor.", "io.r2dbc.", "io.micrometer.", "com.fasterxml.", "org.glassfish.", "io.micronaut.", "io.quarkus.",
+            "io.vertx.", "org.hibernate.", "org.jooq.", "org.mybatis.", "org.jetbrains.exposed.", "org.jdbi.",
+            "com.zaxxer.hikari.", "org.postgresql.", "com.mysql.", "org.mariadb.", "org.h2.", "org.sqlite.",
+            "oracle.jdbc.", "com.microsoft.sqlserver.", "org.hsqldb.", "org.flywaydb.", "org.liquibase.",
+    };
+
+    /** Best-effort "Class.java:line" of the first application frame. */
     public static String source() {
         try {
             StackTraceElement[] frames = new Throwable().getStackTrace();
             for (StackTraceElement f : frames) {
                 String cn = f.getClassName();
-                if (cn.startsWith("com.metrixwire")
-                        || cn.startsWith("java.sql")
-                        || cn.startsWith("javax.sql")
-                        || cn.startsWith("com.mysql")
-                        || cn.startsWith("org.postgresql")
-                        || cn.startsWith("org.h2")
-                        || cn.startsWith("com.zaxxer.hikari")
-                        || cn.startsWith("jdk.")
-                        || cn.startsWith("sun.")) {
+                if (isLibrary(cn) || f.getLineNumber() < 0) {
                     continue;
                 }
                 String file = f.getFileName();
@@ -200,6 +233,16 @@ public final class JdbcBridge {
             // ignore
         }
         return null;
+    }
+
+    private static boolean isLibrary(String cn) {
+        for (String p : LIBRARY_PREFIXES) {
+            if (cn.startsWith(p)) {
+                return true;
+            }
+        }
+        // The core classes sit directly in com.metrixwire (an app may live below it).
+        return cn.startsWith("com.metrixwire.") && cn.indexOf('.', "com.metrixwire.".length()) < 0;
     }
 
     private static String simpleName(String className) {

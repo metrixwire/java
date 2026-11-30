@@ -112,4 +112,14 @@ public final class JdbcAdvice {
             JdbcBridge.onCommit(connection, JdbcBridge.source());
         }
     }
+
+    /** ResultSet#next — advances the row count of forward-only result sets. */
+    public static final class ResultSetNext {
+        @Advice.OnMethodExit(suppress = Throwable.class)
+        public static void exit(@Advice.This Object rs, @Advice.Return boolean hasRow) {
+            if (hasRow) {
+                RowCounts.increment(rs);
+            }
+        }
+    }
 }

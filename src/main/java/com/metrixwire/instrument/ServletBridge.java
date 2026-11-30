@@ -30,7 +30,7 @@ public final class ServletBridge {
         }
     }
 
-    /** Close the trace, capturing status, memory delta, and any thrown exception. */
+    /** Close the trace, capturing status and any thrown exception (the core adds memory). */
     public static void onExit(ServletAdvice.Ctx ctx, Throwable thrown) {
         try {
             if (ctx == null || !ctx.opened) {
@@ -56,15 +56,6 @@ public final class ServletBridge {
             long bytes = contentLength(ctx.response);
             if (bytes > 0) {
                 MetrixWireGateway.putTraceMeta("responseBytes", bytes);
-            }
-
-            // Memory delta this request touched (used-memory now minus at entry).
-            long deltaBytes = usedMemory() - ctx.startUsedMemory;
-            if (deltaBytes > 0) {
-                long mb = Math.round(deltaBytes / (1024.0 * 1024.0));
-                if (mb > 0) {
-                    MetrixWireGateway.putTraceMeta("memoryMb", (int) mb);
-                }
             }
 
             MetrixWireGateway.endTrace(status);
