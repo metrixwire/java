@@ -43,6 +43,10 @@ public final class CoreBridge {
         MetrixWire.attachException(e);
     }
 
+    public static void attachHandledException(Throwable e) {
+        MetrixWire.attachException(e, true);
+    }
+
     public static Object startDetached(String route, String method) {
         return MetrixWire.startDetached(route, method);
     }

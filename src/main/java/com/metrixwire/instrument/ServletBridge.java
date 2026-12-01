@@ -51,6 +51,12 @@ public final class ServletBridge {
             if (thrown != null && status < 500) {
                 status = 500;
             }
+            if (thrown == null && status >= 500) {
+                Throwable handled = handledException(ctx.request);
+                if (handled != null) {
+                    MetrixWireGateway.attachHandledException(handled);
+                }
+            }
 
             // Best-effort response size from Content-Length header.
             long bytes = contentLength(ctx.response);
@@ -62,6 +68,31 @@ public final class ServletBridge {
         } catch (Throwable t) {
             // swallow
         }
+    }
+
+    /**
+     * Request attributes where Spring MVC (a resolved handler exception) and the
+     * servlet container (an error-page dispatch) leave an exception they turned
+     * into a 5xx themselves.
+     */
+    private static final String[] EXCEPTION_ATTRIBUTES = {
+        "org.springframework.web.servlet.DispatcherServlet.EXCEPTION",
+        "jakarta.servlet.error.exception",
+        "javax.servlet.error.exception",
+    };
+
+    private static Throwable handledException(Object request) {
+        for (String name : EXCEPTION_ATTRIBUTES) {
+            try {
+                Object v = invoke(request, "getAttribute", new Class<?>[] { String.class }, name);
+                if (v instanceof Throwable) {
+                    return (Throwable) v;
+                }
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+        return null;
     }
 
     private static long contentLength(Object response) {

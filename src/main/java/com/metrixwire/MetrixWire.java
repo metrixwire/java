@@ -87,6 +87,9 @@ public final class MetrixWire {
             TraceContext.clear();
             trace.applyMemory();
             trace.durationMs = Math.round((System.nanoTime() - trace.startNanos) / 1_000_000.0);
+            if (statusCode > 0) {
+                trace.putMeta("statusCode", statusCode);
+            }
             // captureException may already have marked it as error — keep that.
             if (statusCode >= 500) {
                 trace.markError();
@@ -146,6 +149,9 @@ public final class MetrixWire {
             }
             trace.applyMemory();
             trace.durationMs = Math.round((System.nanoTime() - trace.startNanos) / 1_000_000.0);
+            if (statusCode > 0) {
+                trace.putMeta("statusCode", statusCode);
+            }
             if (statusCode >= 500) {
                 trace.markError();
             }
@@ -277,6 +283,15 @@ public final class MetrixWire {
 
     /** Attach an exception to the active trace and flag it as an error. */
     static void attachException(Throwable e) {
+        attachException(e, false);
+    }
+
+    /**
+     * @param handled true when the framework caught it (Spring's exception
+     *                resolvers, the container's error page) and answered 5xx
+     *                itself, rather than it escaping the servlet
+     */
+    static void attachException(Throwable e, boolean handled) {
         try {
             Trace trace = TraceContext.current();
             if (trace == null || e == null) {
@@ -286,6 +301,9 @@ public final class MetrixWire {
             ex.put("type", e.getClass().getSimpleName());
             ex.put("message", e.getMessage() == null ? e.getClass().getName() : e.getMessage());
             ex.put("stack", firstStackLines(e, 8));
+            if (handled) {
+                ex.put("handled", Boolean.TRUE);
+            }
             trace.putMeta("exception", ex);
             trace.markError();
         } catch (Throwable t) {

@@ -77,6 +77,14 @@ public final class MetrixWireGateway {
         }
     }
 
+    public static void attachHandledException(Throwable e) {
+        try {
+            CoreBridge.attachHandledException(e);
+        } catch (Throwable t) {
+            // swallow
+        }
+    }
+
     // ── detached traces, used by the async-server helpers ───────────────────────
 
     public static Object startDetached(String route, String method) {
