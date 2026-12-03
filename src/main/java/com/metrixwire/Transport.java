@@ -130,6 +130,9 @@ final class Transport {
             }
             Map<String, Object> body = new java.util.LinkedHashMap<String, Object>();
             body.put("traces", traceMaps);
+            if (!config.environment.isEmpty()) {
+                body.put("environment", config.environment);
+            }
             byte[] payload = Json.write(body).getBytes(UTF8);
 
             URL url = new URL(config.endpoint);

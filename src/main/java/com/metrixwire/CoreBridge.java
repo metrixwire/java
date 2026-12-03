@@ -19,6 +19,10 @@ public final class CoreBridge {
         MetrixWire.endTrace(status);
     }
 
+    public static void putVisitor(java.util.Map<String, String> raw) {
+        MetrixWire.putVisitor(raw);
+    }
+
     public static void putTraceMeta(String key, Object value) {
         MetrixWire.putTraceMeta(key, value);
     }

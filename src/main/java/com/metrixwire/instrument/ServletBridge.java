@@ -23,11 +23,30 @@ public final class ServletBridge {
             }
             String route = (method == null ? "GET" : method) + " " + uri;
             boolean opened = MetrixWireGateway.startTrace(route, method) != null;
+            if (opened) {
+                captureVisitor(request);
+            }
             long startMem = usedMemory();
             return new ServletAdvice.Ctx(request, response, startMem, opened);
         } catch (Throwable t) {
             return new ServletAdvice.Ctx(request, response, 0L, false);
         }
+    }
+
+    private static void captureVisitor(final Object request) {
+        Object remote = invoke(request, "getRemoteAddr");
+        Object protocol = invoke(request, "getProtocol");
+        Object secure = invoke(request, "isSecure");
+        VisitorCapture.capture(
+            new VisitorCapture.Headers() {
+                @Override
+                public String get(String name) {
+                    return str(invoke(request, "getHeader", new Class<?>[] { String.class }, name));
+                }
+            },
+            str(remote),
+            str(protocol),
+            Boolean.TRUE.equals(secure));
     }
 
     /** Close the trace, capturing status and any thrown exception (the core adds memory). */

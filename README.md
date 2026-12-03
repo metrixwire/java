@@ -68,13 +68,14 @@ Read from system properties, with environment-variable fallbacks:
 | System property | Env fallback | Default | Meaning |
 |---|---|---|---|
 | `-Dmetrixwire.apiKey` | `METRIXWIRE_KEY` | *(none)* | Your project API key. **Required** — without it the SDK stays disabled. |
-| `-Dmetrixwire.endpoint` | `METRIXWIRE_ENDPOINT` | `https://metrixwire.com/ingest` | Ingest URL. A base URL is fine — `/ingest` is appended if missing. |
+| `-Dmetrixwire.endpoint` | `METRIXWIRE_ENDPOINT` | `https://metrixwire.com/ingest` | Ingest URL. A base URL is fine — `/ingest` is appended if missing. Only needed for a self-hosted instance — the default is MetrixWire. |
 | `-Dmetrixwire.enabled` | `METRIXWIRE_ENABLED` | `true` | Master switch. Set to `false` to disable entirely. |
+| `-Dmetrixwire.environment` | `METRIXWIRE_ENVIRONMENT` | *(none)* | Free-form label for where the app runs (`production`, `staging`, a client's name…). Data and issues are then kept per environment. |
+| `-Dmetrixwire.visitor` | `METRIXWIRE_VISITOR` | `on` | Set to `off` to stop forwarding visitor details (device, language, location headers). The IP address is never stored. |
 
 ```bash
 # via env instead of -D
 export METRIXWIRE_KEY=mw_your_key
-export METRIXWIRE_ENDPOINT=https://ingest.metrixwire.com
 java -javaagent:metrixwire-agent.jar -jar your-app.jar
 ```
 

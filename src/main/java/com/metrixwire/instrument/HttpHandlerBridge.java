@@ -16,10 +16,30 @@ public final class HttpHandlerBridge {
             String path = requestPath(exchange);
             String route = (method == null ? "GET" : method) + " " + path;
             boolean opened = MetrixWireGateway.startTrace(route, method) != null;
+            if (opened) {
+                captureVisitor(exchange);
+            }
             return new HttpHandlerAdvice.Ctx(exchange, usedMemory(), opened);
         } catch (Throwable t) {
             return new HttpHandlerAdvice.Ctx(exchange, 0L, false);
         }
+    }
+
+    private static void captureVisitor(final Object exchange) {
+        Object remote = invoke(exchange, "getRemoteAddress");
+        Object addr = remote == null ? null : invoke(remote, "getAddress");
+        Object host = addr == null ? null : invoke(addr, "getHostAddress");
+        final Object headers = invoke(exchange, "getRequestHeaders");
+        VisitorCapture.capture(
+            new VisitorCapture.Headers() {
+                @Override
+                public String get(String name) {
+                    return str(invoke(headers, "getFirst", new Class<?>[] { String.class }, name));
+                }
+            },
+            str(host),
+            str(invoke(exchange, "getProtocol")),
+            false);
     }
 
     public static void onExit(HttpHandlerAdvice.Ctx ctx, Throwable thrown) {

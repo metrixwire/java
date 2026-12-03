@@ -202,6 +202,22 @@ public final class MetrixWire {
     }
 
     /** Set a trace-level meta value on the active trace (memoryMb, responseBytes, …). */
+    /** Attach who made the request (raw facts; the collector enriches them). */
+    static void putVisitor(Map<String, String> raw) {
+        try {
+            MetrixWire i = INSTANCE;
+            if (i == null || !i.config.captureVisitor) {
+                return;
+            }
+            Map<String, Object> v = Visitor.fromRaw(raw);
+            if (v != null) {
+                putTraceMeta("visitor", v);
+            }
+        } catch (Throwable t) {
+            // swallow
+        }
+    }
+
     static void putTraceMeta(String key, Object value) {
         try {
             Trace trace = TraceContext.current();

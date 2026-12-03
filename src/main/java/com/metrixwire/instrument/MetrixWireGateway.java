@@ -29,6 +29,14 @@ public final class MetrixWireGateway {
         }
     }
 
+    public static void putVisitor(java.util.Map<String, String> raw) {
+        try {
+            CoreBridge.putVisitor(raw);
+        } catch (Throwable t) {
+            // swallow
+        }
+    }
+
     public static void putTraceMeta(String key, Object value) {
         try {
             CoreBridge.putTraceMeta(key, value);

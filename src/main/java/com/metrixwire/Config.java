@@ -19,8 +19,12 @@ public final class Config {
     final int timeoutMs;
     final int flushIntervalMs;
     final int maxBatch;
+    /** Free-form label for where this app runs (METRIXWIRE_ENVIRONMENT): production, staging, … */
+    final String environment;
+    /** Forward request context (client IP, user agent, …). METRIXWIRE_VISITOR=off disables it. */
+    final boolean captureVisitor;
 
-    Config(String apiKey, String endpoint, boolean enabled, int timeoutMs, int flushIntervalMs, int maxBatch) {
+    Config(String apiKey, String endpoint, boolean enabled, int timeoutMs, int flushIntervalMs, int maxBatch, String environment, boolean captureVisitor) {
         this.apiKey = apiKey == null ? "" : apiKey;
         this.endpoint = normalizeEndpoint(endpoint);
         // A missing key means we run in disabled mode rather than throwing.
@@ -28,6 +32,9 @@ public final class Config {
         this.timeoutMs = timeoutMs;
         this.flushIntervalMs = flushIntervalMs;
         this.maxBatch = maxBatch;
+        String env = environment == null ? "" : environment.trim();
+        this.environment = env.length() > 64 ? env.substring(0, 64) : env;
+        this.captureVisitor = captureVisitor;
     }
 
     /** Build the config from -D system properties with env fallbacks. */
@@ -35,7 +42,9 @@ public final class Config {
         String apiKey = prop("metrixwire.apiKey", "METRIXWIRE_KEY", "");
         String endpoint = prop("metrixwire.endpoint", "METRIXWIRE_ENDPOINT", DEFAULT_ENDPOINT);
         boolean enabled = parseBool(prop("metrixwire.enabled", "METRIXWIRE_ENABLED", "true"), true);
-        return new Config(apiKey, endpoint, enabled, TIMEOUT_MS, FLUSH_INTERVAL_MS, MAX_BATCH);
+        String environment = prop("metrixwire.environment", "METRIXWIRE_ENVIRONMENT", "");
+        boolean visitor = parseBool(prop("metrixwire.visitor", "METRIXWIRE_VISITOR", "true"), true);
+        return new Config(apiKey, endpoint, enabled, TIMEOUT_MS, FLUSH_INTERVAL_MS, MAX_BATCH, environment, visitor);
     }
 
     /** Accept either a base URL or a full /ingest URL. */
